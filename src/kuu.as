@@ -6,44 +6,63 @@
 # Asili's soma_faili reads text (UTF-8) files only — no raw-bytes file API yet — so the wasm
 # binary is served pre-encoded as base64 text (see build.sh's `base64` step, producing
 # pkg/asili_wasm_bg.wasm.b64) and decoded back to bytes by worker.js before instantiating it.
+# Binary files (PNG icons, the WOFF font, the raw .wasm) therefore answer 404.
+#
+# The server serves a request path when it names a file the page needs: a text file at the root
+# of the repository with a web type, or any text file under samples/, icons/, product-icons/,
+# vendor/ or pkg/. Paths with a hidden name, "..", or "\" are refused, so src/, .git/, pata.toml
+# and target/ are not reachable.
 leta mfumo
 leta matumizi
 leta faili
 
-umbo OmbiHttp { njia: Neno, anwani: Neno, vichwa: Kamusi<Neno, Neno>, mwili: Neno }
-umbo JibuHttp { hali: Namba, vichwa: Kamusi<Neno, Neno>, mwili: Neno }
+# The Content-Type of a file, from its name.
+kazi aina_ya(jina: Neno) -> Neno {
+    ikiwa jina.maliza_na(".html") { rejesha "text/html; charset=utf-8" }
+    ikiwa jina.maliza_na(".css") { rejesha "text/css; charset=utf-8" }
+    ikiwa jina.maliza_na(".js") { rejesha "text/javascript; charset=utf-8" }
+    ikiwa jina.maliza_na(".svg") { rejesha "image/svg+xml" }
+    ikiwa jina.maliza_na(".json") { rejesha "application/json; charset=utf-8" }
+    ikiwa jina.maliza_na(".webmanifest") { rejesha "application/manifest+json; charset=utf-8" }
+    rejesha "text/plain; charset=utf-8"
+}
 
-kazi jibu_faili(njia: Neno, aina: Neno) -> JibuHttp {
-    linganisha soma_faili(njia.clona()) {
+# The file (relative to the repository root) that a request path names, or "" when the server
+# does not serve that path.
+kazi faili_ya_ombi(anwani: Neno) -> Neno {
+    ikiwa anwani == "/" {
+        rejesha "index.html"
+    }
+    ikiwa anwani.anza_na("/") {
+        weka jina = anwani.kata(1, anwani.urefu())
+        ikiwa jina.anza_na(".") || jina.ina("/.") || jina.ina("..") || jina.ina("\\") || jina.ina("//") {
+            rejesha ""
+        }
+        ikiwa jina.anza_na("samples/") || jina.anza_na("icons/") || jina.anza_na("product-icons/") || jina.anza_na("vendor/") || jina.anza_na("pkg/") {
+            rejesha jina.clona()
+        }
+        ikiwa !jina.ina("/") && (jina.maliza_na(".html") || jina.maliza_na(".css") || jina.maliza_na(".js") || jina.maliza_na(".svg") || jina.maliza_na(".webmanifest")) {
+            rejesha jina.clona()
+        }
+    }
+    rejesha ""
+}
+
+# kazi_jina for mkondo_tumikia_http: answers each request with the file it names.
+kazi mtumishi(ombi: OmbiHttp) -> JibuHttp {
+    weka jina = faili_ya_ombi(ombi.anwani)
+    ikiwa jina.urefu() == 0 {
+        rejesha JibuHttp { hali: 404, vichwa: kamusi(), mwili: "haipatikani: " + ombi.anwani }
+    }
+    linganisha soma_faili(jina.clona()) {
         Tokeo::Sawa(maudhui) => {
-            weka vichwa = kamusi_tupu()
-            vichwa.ingiza("Content-Type", aina)
+            weka vichwa = kamusi()
+            vichwa.ingiza("Content-Type", aina_ya(jina.clona()))
             rejesha JibuHttp { hali: 200, vichwa: vichwa, mwili: maudhui }
         }
         Tokeo::Kosa(_) => {
-            rejesha JibuHttp { hali: 404, vichwa: kamusi_tupu(), mwili: "haipatikani: " + njia }
+            rejesha JibuHttp { hali: 404, vichwa: kamusi(), mwili: "haipatikani: " + ombi.anwani }
         }
-    }
-}
-
-# kazi_jina for mkondo_tumikia_http: routes each request path to the matching static asset.
-kazi mtumishi(ombi: OmbiHttp) -> JibuHttp {
-    linganisha ombi.anwani {
-        "/" => { rejesha jibu_faili("index.html", "text/html; charset=utf-8") }
-        "/index.html" => { rejesha jibu_faili("index.html", "text/html; charset=utf-8") }
-        "/style.css" => { rejesha jibu_faili("style.css", "text/css; charset=utf-8") }
-        "/main.js" => { rejesha jibu_faili("main.js", "text/javascript; charset=utf-8") }
-        "/vendor/codemirror.js" => { rejesha jibu_faili("vendor/codemirror.js", "text/javascript; charset=utf-8") }
-        "/worker.js" => { rejesha jibu_faili("worker.js", "text/javascript; charset=utf-8") }
-        "/favicon.svg" => { rejesha jibu_faili("favicon.svg", "image/svg+xml") }
-        "/logo-mark.svg" => { rejesha jibu_faili("logo-mark.svg", "image/svg+xml") }
-        "/pkg/asili_wasm.js" => { rejesha jibu_faili("pkg/asili_wasm.js", "text/javascript; charset=utf-8") }
-        "/pkg/asili_wasm_bg.wasm.b64" => { rejesha jibu_faili("pkg/asili_wasm_bg.wasm.b64", "text/plain; charset=utf-8") }
-        "/samples/manifest.json" => { rejesha jibu_faili("samples/manifest.json", "application/json; charset=utf-8") }
-        "/samples/karibu.as" => { rejesha jibu_faili("samples/karibu.as", "text/plain; charset=utf-8") }
-        "/samples/sifa.as" => { rejesha jibu_faili("samples/sifa.as", "text/plain; charset=utf-8") }
-        "/samples/makosa.as" => { rejesha jibu_faili("samples/makosa.as", "text/plain; charset=utf-8") }
-        _ => { rejesha JibuHttp { hali: 404, vichwa: kamusi_tupu(), mwili: "haipatikani: " + ombi.anwani } }
     }
 }
 
