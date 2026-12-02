@@ -49,7 +49,9 @@ wasm-pack build "$ASILI_DIR/driver/wasm" --target web --out-dir pkg --no-typescr
 ```
 
 which produces `pkg/asili_wasm.js` + `pkg/asili_wasm_bg.wasm`, then base64-encodes the `.wasm`
-into `pkg/asili_wasm_bg.wasm.b64` (for Asili's own server; see below). `pkg/` is gitignored.
+into `pkg/asili_wasm_bg.wasm.b64` (for Asili's own server; see below). The script also sets
+release-profile options (`opt-level=s`, fat LTO, one codegen unit, `panic=abort`) to keep the
+engine small. `pkg/` is gitignored.
 
 `pata.toml` + `src/kuu.as` make this directory itself a small Asili project: a static file
 server built on the same `mkondo_tumikia_http` framing layer as
@@ -93,7 +95,8 @@ The versions are pinned in `vendor-src/package.json`. Commit the regenerated `ve
   `samples/manifest.json` is generated from those files: after adding or relabelling a sample, run
   `python3 scripts/gen_samples.py` and commit the result. CI fails if it is stale.
   A sample that drives the virtual board also scripts its pin levels with `# in: <saa> <pini>
-  <0|1>` lines (clock in milliseconds); the page sends them with the run.
+  <0|1>` lines (clock in milliseconds). `gen_samples.py` copies them into that sample's `inputs`
+  in `samples/manifest.json`, and the page sends those with the run.
 - The **virtual board** (Bodi pepe) panel shows the pins, the clock and the event list of a run.
   The engine reports each pin write, pin read and clock step as an event: a tagged console line
   (`\u0001ASILI-EVT <json>`, from `core/evaluator/src/platform.rs`), which `worker.js` passes to the
@@ -106,17 +109,21 @@ The versions are pinned in `vendor-src/package.json`. Commit the regenerated `ve
   `ASILI_PLAYGROUND_DIR=<this repo> ASILI_GOLDEN=write cargo test -p pata-core --test editor_word_lists`.
 - Interface strings for both languages are in one table at the top of `main.js` (`STRINGS`).
 
-## Limitations / Baadaye (next steps)
+## Limitations and next steps
 
-- **Single module only.** `run(source)` maps to `asili_wasm::run_source`, which tokenizes,
-  parses, and runs one module — no cross-file `leta` resolution (that's what `run_bundle`/
-  `runBundle` is for; wiring up a multi-file editor is a possible follow-up).
-- **No `pata` tooling in the browser yet** — no diagnostics-as-you-type, hover, formatting, or
-  lint. `pata-lsp` (Mwalimu) is built on `tower-lsp` + `tokio` over stdio, which doesn't target
-  `wasm32-unknown-unknown` as-is. Bringing in diagnostics/hover/format would mean exposing
-  `pata-lsp`'s underlying logic (or a subset of it) as plain synchronous `wasm-bindgen` functions
-  the editor calls directly — not a real LSP/JSON-RPC session. Left out of this first pass by
-  request; revisit if/when it's wanted.
+- **Projects.** A single file runs with `runBoard`. A project with more than one file runs with
+  `runBundle(entry, modules)`: the entry is `kuu`, and each file is a module named by its file name
+  without `.as`. Projects (file tabs, the Explorer tree) are kept in the browser (`project.js`).
+- **Check, format and lint** come from the same libraries `pata` uses, through `check` /
+  `checkWithModules`, `format` and `lint`. Diagnostics run as you type, for the file in the
+  editor, with the project's other files known as modules. Format and Lint act on the file in
+  the editor only.
+- **Not in the browser yet:** the Test button (`pata jaribu`, needs a `test` export), the trace
+  tab (`--fuatilia`, v2), the REPL, and hover and completion. `pata-lsp` (Mwalimu) runs over stdio
+  and does not target `wasm32-unknown-unknown` as it is, so hover and completion would need its
+  logic exposed as synchronous `wasm-bindgen` functions.
+- **Runtime errors** reach the page as one message in the output. They are not yet marked on the
+  line (structured runtime errors are still to do).
 
 ## Icons
 

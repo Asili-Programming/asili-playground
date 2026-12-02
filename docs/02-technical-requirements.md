@@ -16,46 +16,57 @@ flowchart LR
   end
   subgraph worker["Web Worker"]
     w["worker.js<br/>message protocol"]
-    wasm["asili_wasm<br/>run, runBundle, check, format, lint, test"]
+    wasm["asili_wasm<br/>run, runBoard, runBundle, check, checkWithModules, format, lint"]
   end
   ui <--> cm
-  ui <-- "postMessage: {op, files, entry}" --> w
+  ui <-- "postMessage: run, check, format, lint" --> w
   w --> wasm
-  w -- "stdout, stderr, diagnostics, done" --> ui
+  w -- "out, tukio, diag, formatted, linted, done, error, ready, loadfail" --> ui
 ```
 
-- The worker owns the wasm instance. The page posts `{op: "run" | "check" | "format" | "lint" |
-  "test", files, entry}` and receives `out`, `err`, `diag`, `done` messages. Stop is
-  `worker.terminate()` followed by a fresh worker.
+- The worker owns the wasm instance (`worker.js`). The page posts, all with a `type` field:
+  - `{type: "run", source, board, bundle}`: `bundle` is `{entry: "kuu", modules}` for a project with
+    more than one file (`modules` maps each module name to its source), and `null` otherwise, when
+    `source` runs through `runBoard`. `board` is the flattened pin levels (`saa, pini, hali`).
+  - `{type: "check", seq, source, modules, key?}`: diagnostics for one file. `modules` lists the
+    project's other module names. A background check of another project file has `seq: -1` and a `key`.
+  - `{type: "format", seq, source}` and `{type: "lint", seq, source}`.
+- The worker replies with `ready` or `loadfail` (`message`) once the engine loads; `out` (`text`,
+  `err`) for each console line; `tukio` (`json`) for a virtual-board event; `done` or `error`
+  (`message`) when a run ends; `diag` (`seq`, `key`, `json`), `formatted` (`seq`, `text`) and
+  `linted` (`seq`, `json`) for the three tools. Stop is `worker.terminate()` followed by a fresh
+  worker.
 - `globalThis.asili_nguvu_load` (native code from `nguvu` instantiates through it, see Asili's
   `driver/wasm/README.md`) must be defined in the worker scope before the module initialises.
 
 ## Wasm exports
 
-Today `asili-wasm` exports `run(source)` and `runBundle(entry, modules)`; errors return as one
-string. Required (work in the Asili repo, `driver/wasm`):
+`asili-wasm` (Asili's `driver/wasm`, built with the `wasm-browser` feature) exports the functions
+below:
 
 | Export | Returns | Backs | Built on |
 | --- | --- | --- | --- |
-| `run`, `runBundle` | Output through `console`; error | PG-4, PG-5 | Exists |
+| `run(source)` | Output through `console`; error as one string | PG-4 | Exists. The page does not call it: it uses `runBoard` for one file |
 | `runBoard(source, triples)` | Output through `console`, board events tagged on the console channel | PG-4, board | Exists (`driver/wasm`, `platform::write_event`) |
-| `check(source)` | JSON array of `{line, column, code, message}` (`[]` when clean); one file for now | PG-3, PG-8 | The CLI's compile front end (`parse_tokens` + `semantic_check_with_env`), not a second checker. Multi-file `check(files)` follows `runBundle` |
-| `format(source)` | Formatted source or a diagnostic | PG-6 | `pata-fmt` library |
-| `lint(files)` | Findings: rule code (`LINT001`…), line, message | PG-7 | `pata-lint` library |
-| `test(files)` | Per-test pass or fail and output | PG-9 | Same runner as `pata jaribu` (`NativeProgram::run_function`) |
-| `trace(files)` | Trace events as JSON | PG-14 (v2) | `asili-trace` |
+| `runBundle(entry, modules)` | Output through `console`; error as one string | PG-5 | Exists |
+| `check(source)` | JSON array of `{line, column, code, message}` (`[]` when clean) | PG-3, PG-8 | Exists. The CLI's compile front end (`parse_tokens` + `semantic_check_with_env_and_modules`), not a second checker |
+| `checkWithModules(source, modules)` | As `check`; `modules` is a comma-separated list of the project's other module names | PG-3, PG-8 | Exists. Lets `leta <module>` resolve to a project file |
+| `format(source)` | Formatted source | PG-6 | Exists. `pata-fmt` library |
+| `lint(source)` | JSON array of `{line, column, code, message}`; `code` is a rule code (`LINT001`…) | PG-7 | Exists. `pata-lint` library; checks the file in the editor only |
+| `test(files)` | Per-test pass or fail and output | PG-9 | Not exported yet (task 15). Same runner as `pata jaribu` (`NativeProgram::run_function`) |
+| `trace(files)` | Trace events as JSON | PG-14 (v2) | Not exported. `asili-trace` |
 
-Status of this table: `run`, `runBundle` and `runBoard` exist; `check` is the next export (task 11).
+Status of this table: every export above exists except `test` and `trace`. Task 12 (structured
+runtime errors) is open: `run`, `runBoard` and `runBundle` still return one string.
 
 Every export reuses the crate the CLI uses, so the playground cannot disagree with `pata` (Asili's
 write-once rule). Runtime errors also need a line: `run` should return structured errors, not only a
 string.
 
-Feasibility to confirm first: since Asili `4bfe016`, `pata-fmt` and `pata-lint` are libraries only
+Feasibility (task 10, done): since Asili `4bfe016`, `pata-fmt` and `pata-lint` are libraries only
 (`pata nadhifu` and `pata kagua` call them) and no longer depend on `clap`; they still depend on
-`pata-config`, `toml` and `serde`. Their string-in, string-out APIs must build for
-`wasm32-unknown-unknown` without touching the file system. If `pata-config`'s file lookup gets in
-the way, put it behind a feature flag.
+`pata-config`, `toml` and `serde`. Both build for `wasm32-unknown-unknown` (`cargo check`), and
+their string-in, string-out APIs are the exports `format` and `lint`.
 
 ## Editor
 
@@ -73,7 +84,7 @@ the way, put it behind a feature flag.
   text fields except where the table in [03-app-flow.md](03-app-flow.md) says otherwise.
 - The activity bar is a list of registered views in `layout.js`, rendered on the far left.
 - CodeMirror 6, vendored as pinned pre-bundled ES modules under `vendor/`, regenerated by
-  `scripts/vendor.sh` (run by a maintainer, not at build time). Removes the five `esm.sh` imports.
+  `vendor-src/build.mjs` (`npm ci && npm run build` in `vendor-src/`; run by a maintainer, not at build time). Removes the five `esm.sh` imports.
 - Asili highlighting stays a `StreamLanguage` whose keyword and type lists are generated from the
   compiler (the Asili repo's `editor_word_lists` test already checks `main.js` against
   `asili_lexer::KEYWORDS` via `ASILI_PLAYGROUND_DIR`).
@@ -100,7 +111,8 @@ the way, put it behind a feature flag.
 - `?embed=1`: hides the header controls except Run, Stop and the status, the board pane, and the
   footer; shows the editor and the output. Sized for an `<iframe>`. Works with `#k=` and `?sample=`.
 - Language: `?lugha=` then `localStorage` key `asili-lugha` (shared with the website) then `sw`.
-  All strings live in `i18n/sw.json` and `i18n/en.json`.
+  Both sets of strings are one `STRINGS` table (`sw` and `en` keys) at the top of `main.js`;
+  `i18n/*.json` was not created (task 5 in [05-implementation-plan.md](05-implementation-plan.md)).
 
 ## Samples
 
