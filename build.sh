@@ -35,7 +35,8 @@ wasm-pack build "$repo_root/driver/wasm" \
 
 # main.js fetches the wasm module as base64 text (not the raw .wasm binary) so it can be served
 # by the Asili static server in src/kuu.as, whose soma_faili only reads valid-UTF-8 text files.
-base64 -w0 "$script_dir/pkg/asili_wasm_bg.wasm" > "$script_dir/pkg/asili_wasm_bg.wasm.b64"
+# `base64 -w0` is GNU-only; strip newlines portably (GNU and BSD/macOS).
+base64 < "$script_dir/pkg/asili_wasm_bg.wasm" | tr -d '\n' > "$script_dir/pkg/asili_wasm_bg.wasm.b64"
 
 echo
 echo "Imekamilika. Anza seva (mkondo_tumikia_http, ona src/kuu.as):"

@@ -43,6 +43,18 @@ jobs:
       - name: samples/manifest.json matches the sample files
         run: python3 scripts/gen_samples.py --check
 
+  scripts:
+    name: Playground script tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run scripts/test_*.mjs
+        run: |
+          for test in scripts/test_*.mjs; do
+            echo "== $test"
+            node "$test"
+          done
+
   # Tell the site to rebuild when the playground changes on main (site.yml listens for this).
   # Needs the SITE_DISPATCH_TOKEN secret (a token allowed to dispatch to the site repository);
   # without it the job is skipped and the site rebuilds on its weekly schedule instead.
