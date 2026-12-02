@@ -27,7 +27,7 @@ commands open, save, export, import, rename and delete them.
 ```json
 {
   "schema": "asili-project",
-  "version": 2,
+  "version": 3,
   "name": "Hesabu",
   "entry": "kuu",
   "folders": ["lib"],
@@ -150,12 +150,14 @@ three buttons: New file, New folder, Collapse all. The workspace is managed from
 - A project with several files runs with `runBundle(entry, modules)`: the entry is `kuu`, and every
   `leta` in any file resolves against the other files of the project. Module names are the file names
   without `.as`.
-- Diagnostics (`check`) are for the file in the editor. Checking a whole project will follow the
-  `check(files)` export in the technical requirements.
+- Diagnostics (`check`) are shown for the file in the editor. The other files of the project are
+  checked in the background with `checkWithModules`, so their `leta` imports resolve, and their
+  problems appear in the Problems panel.
 
 ## Limits in this version
 
-- The virtual board (`ubao`) is driven by the sample's `# in:` lines; a project has no scripted pin
-  levels, so a project that uses pins runs with all pins low.
+- The virtual board (`ubao`) is driven by the sample's `# in:` lines. A workspace opened from a sample
+  keeps those pin levels on its entry file (`kuu.as`), and they are saved and exported with it. A
+  workspace made from scratch has none, so its pins are all low.
 - No version history. Save overwrites the stored project; export a copy first to keep one.
 - Projects are per browser. Export and import are how a project moves.

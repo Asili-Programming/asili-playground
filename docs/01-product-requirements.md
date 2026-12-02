@@ -9,11 +9,12 @@ self-hostable with Asili's own static server (decided 7 November 2026).
 
 ## Problem and goals
 
-Today the playground has a CodeMirror editor, a Run button (Endesha), a sample picker with three
-samples (Karibu, Sifa na Umbo, Kushughulikia Makosa), a Clear button (Futa), a keyboard shortcut and
-an output panel. It is not hosted anywhere yet, loads CodeMirror from a third-party CDN (esm.sh), and
-runs only one file. Errors arrive as one string in the output panel, not marked in the editor. None
-of the Pata tools besides the compiler and runner are available.
+Today the playground has a CodeMirror 6 editor vendored in the repo (no third-party requests), a Run
+button (Endesha), a sample picker with four samples, a Stop button, file tabs and projects that run
+several files, share links, a virtual board panel and an output panel. Diagnostics from `check` are
+marked on the line, and Format and Lint run from the Tools menu. The page is served with the Asili
+website; its path is not settled yet (see the README). The Test button and the trace tab are not
+built yet.
 
 Goals:
 
@@ -41,11 +42,11 @@ Which Pata tools the playground surfaces. "In browser" means compiled to wasm an
 
 | Pata tool | In the playground | Release | Notes |
 | --- | --- | --- | --- |
-| Compiler and runner (`jenga --tenda`) | Run button | Today | `run` and `runBundle` exported by `asili-wasm` |
-| Multi-file projects | File tabs; `runBundle(entry, modules)` | v1 | API exists, UI does not |
-| Check without running (semantic analysis) | Diagnostics as you type, marked in the editor | v1 | Needs a `check` export with structured diagnostics |
-| `pata nadhifu` | Format button and format on Run (optional) | v1 | `pata-fmt` library compiled to wasm; feasibility to verify |
-| `pata kagua` | Lint button; findings in the editor | v1 | The `pata-lint` library `pata kagua` runs, compiled to wasm; feasibility to verify |
+| Compiler and runner (`jenga --tenda`) | Run button | Today | `runBoard` (one file) and `runBundle` (projects) exported by `asili-wasm` |
+| Multi-file projects | File tabs; `runBundle(entry, modules)` | v1 | Built: file tabs and Explorer in `main.js`, project model in `project.js` |
+| Check without running (semantic analysis) | Diagnostics as you type, marked in the editor | v1 | Built: `check` and `checkWithModules` exports |
+| `pata nadhifu` | Format button and format on Run (optional) | v1 | Built: `format` export (`pata-fmt` library) |
+| `pata kagua` | Lint button; findings in the editor | v1 | Built: `lint` export (`pata-lint` library), for the file in the editor |
 | `pata jaribu` | Test button runs every `#[jaribio]` function | v1 | Needs a `test` export |
 | `--fuatilia` | Trace tab showing the run as a tree | v2 | Trace events from the wasm build |
 | Mwalimu (hover, completion) | Hover types and completion in the editor | v2 | LSP logic in a worker; large |
