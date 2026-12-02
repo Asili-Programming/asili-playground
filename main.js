@@ -559,7 +559,8 @@ const asiliMode = {
   },
   token(stream) {
     if (stream.eatSpace()) return null;
-    if (stream.match("#")) {
+    // `#[` opens an attribute (e.g. `#[wazi]`), not a comment.
+    if (stream.match(/#(?!\[)/)) {
       stream.skipToEnd();
       return "comment";
     }
