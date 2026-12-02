@@ -23,6 +23,7 @@ const PRECACHE = [
   "product-icons/product-icons.json",
   "session.js",
   "share.js",
+  "zip.js",
   "worker.js",
   "vendor/codemirror.js",
   "pkg/asili_wasm.js",

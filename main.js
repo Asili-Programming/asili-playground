@@ -3,6 +3,7 @@
 // at /ide/, at a self-hosted root, and on 127.0.0.1:8080.
 
 import { encodeShare, decodeShare } from "./share.js";
+import { zipProject } from "./zip.js";
 import {
   ENTRY, newProject, newId, projectFromSample, addFile, deleteFile, fileStatus, importProject,
   exportProject, loadProjects, saveProjects, uniqueName, bundleOf, moduleOf, renameFile, ProjectError,
@@ -57,7 +58,8 @@ const STRINGS = {
     panel: "Paneli ya chini", problems: "Matatizo", noProblems: "Hakuna makosa",
     subtitle: "IDE",
     projectSection: "Nafasi ya kazi", filesSection: "Faili za mradi", projectName: "Jina la nafasi ya kazi",
-    newProject: "Nafasi mpya", exportProject: "Hamisha nje", importProject: "Ingiza", saveProject: "Hifadhi",
+    newProject: "Nafasi mpya", exportProject: "Hamisha nje", exportZip: "Hamisha kama ZIP", importProject: "Ingiza", saveProject: "Hifadhi",
+    exportZipFailedNote: "Imeshindikana kuhamisha ZIP",
     saveAsProject: "Hifadhi mfano kama nafasi ya kazi", openSample: "Fungua mfano", openWorkspace: "Fungua nafasi ya kazi", newFile: "Unda faili", fileName: "jina la faili",
     deleteFile: "Futa", confirmDelete: "Thibitisha kufuta", noProject: "Hakuna nafasi ya kazi bado",
     stSaved: "imehifadhiwa", stModified: "imebadilishwa", stErrors: "makosa", noFiles: "Hakuna faili",
@@ -122,7 +124,8 @@ const STRINGS = {
     panel: "Bottom panel", problems: "Problems", noProblems: "No problems",
     subtitle: "IDE",
     projectSection: "Workspace", filesSection: "Project files", projectName: "Workspace name",
-    newProject: "New workspace", exportProject: "Export workspace", importProject: "Import workspace", saveProject: "Save",
+    newProject: "New workspace", exportProject: "Export workspace", exportZip: "Export as ZIP", importProject: "Import workspace", saveProject: "Save",
+    exportZipFailedNote: "ZIP export failed",
     saveAsProject: "Save sample as workspace", openSample: "Open sample", openWorkspace: "Open workspace", newFile: "Create file", fileName: "file name",
     deleteFile: "Delete", confirmDelete: "Confirm delete", noProject: "No workspace yet",
     stSaved: "saved", stModified: "modified", stErrors: "errors", noFiles: "No files",
@@ -202,6 +205,8 @@ registerCommand({ id: "project.save", title: "Save project", key: "Ctrl+S", inEd
 registerCommand({ id: "project.saveAsProject", title: "Save sample as workspace", run: () => saveSampleAsProject(),
   enabled: () => !!activeDoc && !activeDoc.projectId });
 registerCommand({ id: "project.export", title: "Export workspace", run: () => exportActiveProject(),
+  enabled: () => !!activeProject() });
+registerCommand({ id: "project.exportZip", title: "Export workspace as ZIP", run: () => exportActiveProjectZip(),
   enabled: () => !!activeProject() });
 registerCommand({
   id: "project.import",
@@ -298,6 +303,7 @@ addMenu({
     { id: "menu-project-import", label: "importProject", command: "project.import" },
     { id: "menu-project-add", label: "addFiles", command: "project.addFiles" },
     { id: "menu-project-export", label: "exportProject", command: "project.export" },
+    { id: "menu-project-export-zip", label: "exportZip", command: "project.exportZip" },
     { id: "menu-project-close", label: "closeWorkspace", command: "project.close" },
     { id: "menu-project-rename", label: "projectRename", command: "project.rename" },
     { id: "menu-project-delete", label: "projectDelete", command: "project.delete" },
@@ -1599,19 +1605,40 @@ function saveSampleAsProject() {
   renderProjectSection();
 }
 
-function exportActiveProject() {
-  const p = activeProject();
-  if (!p) return;
-  const copy = liveProject(p);
-  const blob = new Blob([exportProject(copy)], { type: "application/json" });
+// Saves a blob as a file through a temporary link.
+function downloadBlob(blob, fileName) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `${p.name.replace(/[^A-Za-z0-9_ -]+/g, "_")}.asili.json`;
+  link.download = fileName;
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function exportFileBase(p) {
+  return p.name.replace(/[^A-Za-z0-9_ -]+/g, "_");
+}
+
+function exportActiveProject() {
+  const p = activeProject();
+  if (!p) return;
+  const copy = liveProject(p);
+  downloadBlob(new Blob([exportProject(copy)], { type: "application/json" }), `${exportFileBase(p)}.asili.json`);
   note(T.exportedNote, "ok");
+}
+
+// The workspace as a .zip of its folders and files (unsaved editor text included).
+async function exportActiveProjectZip() {
+  const p = activeProject();
+  if (!p) return;
+  try {
+    const bytes = await zipProject(liveProject(p));
+    downloadBlob(new Blob([bytes], { type: "application/zip" }), `${exportFileBase(p)}.zip`);
+    note(T.exportedNote, "ok");
+  } catch {
+    note(T.exportZipFailedNote, "error");
+  }
 }
 
 // Add the chosen files at the workspace's root. A file whose name is not valid, or that would pass a

@@ -126,6 +126,7 @@ three buttons: New file, New folder, Collapse all. The workspace is managed from
 - If storage is unavailable (private window, blocked site data), the projects still work for the
   session, and the status bar says the projects are not kept.
 - **Export** downloads the project as `<name>.asili.json` (the model above, pretty-printed).
+- **Export as ZIP** downloads the project as `<name>.zip`: its folders and files, with unsaved editor text included. It is a plain archive for people, not a format the page imports.
 - **Import** reads such a file. It must have `schema` `asili-project` and a version of 1, 2 or 3, a valid name,
   a valid file set with `kuu.as`, and the size limits. Anything else is refused with a message that
   says which check failed. An imported project with a name already in use gets a numbered name
